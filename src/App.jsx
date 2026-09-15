@@ -6,7 +6,7 @@ import { supabase } from './supabase'
 // ============================================================
 const ADMIN_EMAIL = 'steven.sparacino@bol-agency.com'
 const LOGO_URL = 'https://stevensparacino-debug.github.io/bol-fantasy-football/icon/app-icon.svg'
-const BUILD = 'v9.50' // bump on every deploy — shown in footer so we always know what's live
+const BUILD = 'v9.51' // bump on every deploy — shown in footer so we always know what's live
 const MAX_TEAMS = 10
 const CURRENT_SEASON = 2026
 // ⚠️ REPLACE with your final GitHub Pages URL before committing
@@ -3038,7 +3038,7 @@ function AdminPanel({ league, teams, isMock, session, onEnterMock, onExitMock, r
       await supabase.from('feed_posts').insert({
         league_id: league.id, user_id: u?.user?.id,
         user_name: 'Commissioner', team_name: 'ANNOUNCEMENT',
-        body: text.slice(0, 500),
+        body: text.slice(0, 1000),
       })
       await sendPush({
         league_id: league.id,
@@ -4957,7 +4957,8 @@ function Scoreboard({ league, teams, myTeamId, isLeagueAdmin }) {
 function Standings({ league, teams, myTeamId, isLeagueAdmin }) {
   const [allMatchups, setAllMatchups] = useState([])
   const [playoffGames, setPlayoffGames] = useState([])
-  const [subtab, setSubtab] = useState('overall') // overall | power | schedule
+  const [subtab, setSubtab] = useState('overall') // overall | power | weeks | schedule
+  const [viewWeek, setViewWeek] = useState(null)
   const [poMsg, setPoMsg] = useState(null)
   const [busy, setBusy] = useState(false)
 
@@ -5103,7 +5104,7 @@ function Standings({ league, teams, myTeamId, isLeagueAdmin }) {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
         <h2 style={{ marginBottom: 0 }}>Standings</h2>
         <div className="tabs" style={{ margin: 0 }}>
-          {['overall', 'power', 'schedule'].map(t => (
+          {['overall', 'power', 'weeks', 'schedule'].map(t => (
             <button key={t} className={`tab ${subtab === t ? 'on' : ''}`}
               style={{ padding: '6px 12px', fontSize: 12 }}
               onClick={() => setSubtab(t)}>{t}</button>
@@ -5167,6 +5168,55 @@ function Standings({ league, teams, myTeamId, isLeagueAdmin }) {
           {power.every(p => p.scores.length === 0) && <p className="sub">Rankings appear after the first finalized week.</p>}
         </>
       )}
+
+      {subtab === 'weeks' && (() => {
+        const weeksWithGames = [...new Set(allMatchups.map(m => m.week))].sort((a, b) => a - b)
+        const done = allMatchups.filter(m => m.completed).map(m => m.week)
+        const latest = done.length ? Math.max(...done) : (weeksWithGames[0] || 1)
+        const wk = viewWeek || latest
+        const games = allMatchups.filter(m => m.week === wk)
+          .sort((a, b) => Math.max(b.home_score, b.away_score) - Math.max(a.home_score, a.away_score))
+        const nameOf = id => teams.find(t => t.id === id)?.team_name || '?'
+        const scores = games.flatMap(g => [g.home_score, g.away_score])
+        const high = scores.length ? Math.max(...scores) : null
+        const anyDone = games.some(g => g.completed)
+        return (
+          <>
+            <p className="sub" style={{ marginTop: 12 }}>Every result, week by week.</p>
+            <div className="pool-controls" style={{ marginBottom: 12 }}>
+              {weeksWithGames.map(w => (
+                <button key={w} className={`chip ${w === wk ? 'on' : ''}`} onClick={() => setViewWeek(w)}>
+                  WK {w}
+                </button>
+              ))}
+            </div>
+            {!anyDone && (
+              <p className="sub">Week {wk} hasn’t been finalized yet — scores appear once the commissioner closes the week.</p>
+            )}
+            {games.map(g => {
+              const hs = g.home_score || 0, as = g.away_score || 0
+              return (
+                <div key={g.id} className={`mu-row ${g.home_team_id === myTeamId || g.away_team_id === myTeamId ? 'mine' : ''}`}>
+                  <span className={`mu-team ${g.completed && hs > as ? 'lead' : ''}`}>{nameOf(g.home_team_id)}</span>
+                  <span className="mu-score">{g.completed ? hs.toFixed(1) : '—'}</span>
+                  <span className="mu-vs">vs</span>
+                  <span className="mu-score">{g.completed ? as.toFixed(1) : '—'}</span>
+                  <span className={`mu-team away ${g.completed && as > hs ? 'lead' : ''}`}>{nameOf(g.away_team_id)}</span>
+                  {g.completed && high != null && Math.max(hs, as) === high && (
+                    <span className="mu-final" style={{ background: 'var(--cyan)' }}>HIGH</span>
+                  )}
+                  {g.completed && <span className="mu-final">FINAL</span>}
+                </div>
+              )
+            })}
+            {anyDone && high != null && (
+              <p className="sub" style={{ marginTop: 10 }}>
+                Week {wk} high score: <b style={{ color: 'var(--cyan)' }}>{high.toFixed(1)}</b>
+              </p>
+            )}
+          </>
+        )
+      })()}
 
       {subtab === 'schedule' && (
         <>
@@ -6583,7 +6633,7 @@ function FeedScreen({ league, teams, myTeamId, session }) {
       await supabase.from('feed_posts').insert({
         league_id: league.id, user_id: session.user.id,
         user_name: 'Coach Sunday', team_name: `WEEK ${wk} RECAP`,
-        body: data.text.slice(0, 500),
+        body: data.text.slice(0, 4000),
       })
       sendPush({
         league_id: league.id,
@@ -7026,7 +7076,7 @@ function DraftGrades({ league, teams, myTeamId, isLeagueAdmin, session }) {
       await supabase.from('feed_posts').insert({
         league_id: league.id, user_id: session.user.id,
         user_name: 'Coach Sunday', team_name: 'DRAFT RECAP',
-        body: (data?.text || '').slice(0, 500),
+        body: (data?.text || '').slice(0, 4000),
       })
       sendPush({
         league_id: league.id,
