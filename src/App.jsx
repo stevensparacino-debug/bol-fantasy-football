@@ -6,7 +6,7 @@ import { supabase } from './supabase'
 // ============================================================
 const ADMIN_EMAIL = 'steven.sparacino@bol-agency.com'
 const LOGO_URL = 'https://stevensparacino-debug.github.io/bol-fantasy-football/icon/app-icon.svg'
-const BUILD = 'v9.51' // bump on every deploy — shown in footer so we always know what's live
+const BUILD = 'v9.52' // bump on every deploy — shown in footer so we always know what's live
 const MAX_TEAMS = 10
 const CURRENT_SEASON = 2026
 // ⚠️ REPLACE with your final GitHub Pages URL before committing
@@ -6611,9 +6611,16 @@ function FeedScreen({ league, teams, myTeamId, session }) {
       const wk = Math.max(...done.map(m => m.week))
       const wkGames = done.filter(m => m.week === wk)
       const tName = id => teams.find(t => t.id === id)?.team_name || '?'
-      const results = wkGames.map(m =>
-        `${tName(m.home_team_id)} ${m.home_score.toFixed(1)} — ${m.away_score.toFixed(1)} ${tName(m.away_team_id)}`
-      ).join('\n')
+      // State the winner explicitly. Given only "A 88.8 — 86.6 B" the model
+      // sometimes reported the loser as the winner, so leave nothing to infer.
+      const results = wkGames.map(m => {
+        const h = { name: tName(m.home_team_id), pts: m.home_score }
+        const a = { name: tName(m.away_team_id), pts: m.away_score }
+        if (h.pts === a.pts) return `TIE: ${h.name} ${h.pts.toFixed(1)}, ${a.name} ${a.pts.toFixed(1)}`
+        const [w, l] = h.pts > a.pts ? [h, a] : [a, h]
+        return `WINNER ${w.name} (${w.pts.toFixed(1)}) — LOSER ${l.name} (${l.pts.toFixed(1)}) ` +
+          `— margin ${(w.pts - l.pts).toFixed(1)}`
+      }).join('\n')
       const high = wkGames.reduce((best, m) => {
         const top = m.home_score >= m.away_score
           ? { team: tName(m.home_team_id), pts: m.home_score }
@@ -6624,7 +6631,11 @@ function FeedScreen({ league, teams, myTeamId, session }) {
         `WEEK RECAP REQUEST — no live draft pick is happening.\n` +
         `Week ${wk} final results in our ${MAX_TEAMS}-team half-PPR office league:\n${results}\n` +
         `Highest score: ${high?.team} with ${high?.pts.toFixed(1)}.\n` +
-        `Write a punchy, funny 4-6 sentence recap of the week. Reference real teams and scores above only.`
+        `Write a punchy, funny 4-6 sentence recap of the week.\n` +
+        `CRITICAL ACCURACY RULES — breaking these ruins the recap:\n` +
+        `- Every line above already states the WINNER and the LOSER. Never swap them.\n` +
+        `- Never say a team "beat", "edged" or "squeaked past" another unless it is listed as that game's WINNER.\n` +
+        `- Use only the team names and scores given above. Invent nothing.`
       const { data, error } = await supabase.functions.invoke('draft-guru', {
         body: { context, question: `Give us the week ${wk} recap, Coach!` },
       })
