@@ -6,7 +6,7 @@ import { supabase } from './supabase'
 // ============================================================
 const ADMIN_EMAIL = 'steven.sparacino@bol-agency.com'
 const LOGO_URL = 'https://stevensparacino-debug.github.io/bol-fantasy-football/icon/app-icon.svg'
-const BUILD = 'v9.52' // bump on every deploy — shown in footer so we always know what's live
+const BUILD = 'v9.53' // bump on every deploy — shown in footer so we always know what's live
 const MAX_TEAMS = 10
 const CURRENT_SEASON = 2026
 // ⚠️ REPLACE with your final GitHub Pages URL before committing
@@ -4959,13 +4959,19 @@ function Standings({ league, teams, myTeamId, isLeagueAdmin }) {
   const [playoffGames, setPlayoffGames] = useState([])
   const [subtab, setSubtab] = useState('overall') // overall | power | weeks | schedule
   const [viewWeek, setViewWeek] = useState(null)
+  const [allGames, setAllGames] = useState([])
   const [poMsg, setPoMsg] = useState(null)
   const [busy, setBusy] = useState(false)
 
   const reload = useCallback(async () => {
+    // Regular-season games drive records and the weeks browser...
     const { data } = await supabase.from('matchups').select('*')
       .eq('league_id', league.id).eq('is_playoff', false)
     setAllMatchups(data || [])
+    // ...and all games (playoffs included) feed the week-by-week results view.
+    const { data: everyGame } = await supabase.from('matchups').select('*')
+      .eq('league_id', league.id)
+    setAllGames(everyGame || [])
     const { data: po } = await supabase.from('matchups').select('*')
       .eq('league_id', league.id).eq('is_playoff', true)
       .order('week', { ascending: true })
@@ -5170,11 +5176,12 @@ function Standings({ league, teams, myTeamId, isLeagueAdmin }) {
       )}
 
       {subtab === 'weeks' && (() => {
-        const weeksWithGames = [...new Set(allMatchups.map(m => m.week))].sort((a, b) => a - b)
-        const done = allMatchups.filter(m => m.completed).map(m => m.week)
+        const source = allGames.length ? allGames : allMatchups
+        const weeksWithGames = [...new Set(source.map(m => m.week))].sort((a, b) => a - b)
+        const done = source.filter(m => m.completed).map(m => m.week)
         const latest = done.length ? Math.max(...done) : (weeksWithGames[0] || 1)
         const wk = viewWeek || latest
-        const games = allMatchups.filter(m => m.week === wk)
+        const games = source.filter(m => m.week === wk)
           .sort((a, b) => Math.max(b.home_score, b.away_score) - Math.max(a.home_score, a.away_score))
         const nameOf = id => teams.find(t => t.id === id)?.team_name || '?'
         const scores = games.flatMap(g => [g.home_score, g.away_score])
@@ -5186,7 +5193,7 @@ function Standings({ league, teams, myTeamId, isLeagueAdmin }) {
             <div className="pool-controls" style={{ marginBottom: 12 }}>
               {weeksWithGames.map(w => (
                 <button key={w} className={`chip ${w === wk ? 'on' : ''}`} onClick={() => setViewWeek(w)}>
-                  WK {w}
+                  {source.some(m => m.week === w && m.is_playoff) ? `WK ${w} 🏆` : `WK ${w}`}
                 </button>
               ))}
             </div>
@@ -5269,7 +5276,14 @@ function Standings({ league, teams, myTeamId, isLeagueAdmin }) {
             try {
               const seeds = rows.map(r => r.team.id)
               const completedPO = playoffGames.filter(g => g.completed)
-              const winnerOf = g => (g.home_score >= g.away_score ? g.home_team_id : g.away_team_id)
+              // A tied playoff game advances the better seed, not the home slot.
+              const winnerOf = g => {
+                if (g.home_score === g.away_score) {
+                  return seeds.indexOf(g.home_team_id) <= seeds.indexOf(g.away_team_id)
+                    ? g.home_team_id : g.away_team_id
+                }
+                return g.home_score > g.away_score ? g.home_team_id : g.away_team_id
+              }
               let inserts = []
               if (playoffGames.length === 0) {
                 inserts = [
@@ -5964,7 +5978,9 @@ function DashboardHero({ league, teams, myTeamId, onFix, onStandings }) {
     ;(async () => {
       const { data: mu } = await supabase.from('matchups').select('*')
         .eq('league_id', league.id).eq('week', week)
-      if (mounted) setMatchups((mu || []).filter(m => !m.is_playoff))
+      // Playoff games must appear here too — filtering them out blanked the
+      // whole hero card for everyone during weeks 14-16.
+      if (mounted) setMatchups(mu || [])
       const { data: done } = await supabase.from('matchups').select('*')
         .eq('league_id', league.id).eq('completed', true).eq('is_playoff', false)
       if (mounted) setAllCompleted(done || [])
@@ -6072,7 +6088,30 @@ function DashboardHero({ league, teams, myTeamId, onFix, onStandings }) {
     return null
   }, [bench, starters, playersById, proj, myTeamId])
 
-  if (!my) return null
+  // No game this week: either a playoff bye, eliminated, or the schedule is
+  // still being built. Say so rather than rendering nothing.
+  if (!my) {
+    const isPlayoffWeek = matchups.some(m => m.is_playoff)
+    if (!isPlayoffWeek) return null
+    const stillAlive = matchups.some(m =>
+      m.home_team_id === myTeamId || m.away_team_id === myTeamId)
+    return (
+      <div className="card hero-card">
+        <div className="hero-top">
+          <span className="adv-label" style={{ margin: 0 }}>Playoffs</span>
+          <span className="week-chip">WEEK {week}</span>
+        </div>
+        <h3 style={{ fontFamily: "'Archivo Narrow', sans-serif", fontSize: 24, margin: '6px 0 4px' }}>
+          {stillAlive ? 'You have a bye this round' : 'Your season is complete'}
+        </h3>
+        <p className="sub" style={{ marginBottom: 0 }}>
+          {stillAlive
+            ? 'Top seeds sit out round one. You play the winner next week — check the bracket in Standings.'
+            : 'You did not make the top 6. Follow the bracket in Standings, and keep an eye on the feed.'}
+        </p>
+      </div>
+    )
+  }
   const oppId = my.home_team_id === myTeamId ? my.away_team_id : my.home_team_id
   const myScore = my.completed ? (my.home_team_id === myTeamId ? my.home_score : my.away_score) : teamScore(myTeamId)
   const oppScore = my.completed ? (my.home_team_id === myTeamId ? my.away_score : my.home_score) : teamScore(oppId)
@@ -6088,7 +6127,9 @@ function DashboardHero({ league, teams, myTeamId, onFix, onStandings }) {
     <div className="card hero-card">
       <div className="hero-top">
         <span className="adv-label" style={{ margin: 0 }}>Your matchup</span>
-        <span className="week-chip">WEEK {week} · {my.completed ? 'FINAL' : 'LIVE'}</span>
+        <span className="week-chip">
+          {my.is_playoff ? 'PLAYOFFS · ' : ''}WEEK {week} · {my.completed ? 'FINAL' : 'LIVE'}
+        </span>
       </div>
       <div className="hero-grid">
         <div className="hero-side">
@@ -7322,16 +7363,19 @@ function CommishWeek({ league, teams, busy, setTab, onSetLock, onSetLockSunday, 
   const [state, setState] = useState({ loading: true })
 
   const load = useCallback(async () => {
-    const { data: mu } = await supabase.from('matchups').select('completed')
-      .eq('league_id', league.id).eq('week', week).eq('is_playoff', false)
+    // Include playoff games — filtering them out made the checklist report
+    // "no games scheduled" for the entire postseason.
+    const { data: mu } = await supabase.from('matchups').select('completed, is_playoff')
+      .eq('league_id', league.id).eq('week', week)
     const games = mu || []
     const finalized = games.length > 0 && games.every(g => g.completed)
+    const isPlayoffWeek = games.some(g => g.is_playoff)
     const { data: posts } = await supabase.from('feed_posts').select('team_name, created_at')
       .eq('league_id', league.id).order('created_at', { ascending: false }).limit(40)
     const recap = (posts || []).some(p => (p.team_name || '') === `WEEK ${week} RECAP`)
     const aiLineup = (posts || []).some(p => (p.team_name || '') === 'AI LINEUP' &&
       new Date(p.created_at).getTime() > Date.now() - 5 * 86400000)
-    setState({ loading: false, games: games.length, finalized, recap, aiLineup })
+    setState({ loading: false, games: games.length, finalized, recap, aiLineup, isPlayoffWeek })
   }, [league.id, week])
 
   useEffect(() => { load() }, [load])
@@ -7412,6 +7456,20 @@ function CommishWeek({ league, teams, busy, setTab, onSetLock, onSetLockSunday, 
     action: !state.recap && state.finalized
       ? { label: 'Go to Feed →', fn: () => setTab && setTab('feed') } : null,
   })
+
+  if (state.isPlayoffWeek) {
+    steps.push({
+      key: 'bracket',
+      status: state.finalized ? 'todo' : 'blocked',
+      when: 'After the round finalizes',
+      title: 'Generate the next playoff round',
+      body: state.finalized
+        ? 'Round is final — build the next matchups from the winners.'
+        : `Finalize week ${week} first, then the next round unlocks.`,
+      action: state.finalized
+        ? { label: 'Go to Standings →', fn: () => setTab && setTab('standings') } : null,
+    })
+  }
 
   steps.push({
     key: 'advance', status: state.finalized ? 'todo' : 'blocked', when: 'Tuesday',
