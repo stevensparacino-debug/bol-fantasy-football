@@ -6,7 +6,7 @@ import { supabase } from './supabase'
 // ============================================================
 const ADMIN_EMAIL = 'steven.sparacino@bol-agency.com'
 const LOGO_URL = 'https://stevensparacino-debug.github.io/bol-fantasy-football/icon/app-icon.svg'
-const BUILD = 'v9.53' // bump on every deploy — shown in footer so we always know what's live
+const BUILD = 'v9.55' // bump on every deploy — shown in footer so we always know what's live
 const MAX_TEAMS = 10
 const CURRENT_SEASON = 2026
 // ⚠️ REPLACE with your final GitHub Pages URL before committing
@@ -788,6 +788,68 @@ select.input { appearance: none; }
   display: inline-block; margin-left: 5px; min-width: 16px; padding: 1px 5px;
   background: var(--red); color: #fff; border-radius: 999px;
   font-size: 9px; font-weight: 700; vertical-align: middle;
+}
+
+/* ---------- playoff bracket ---------- */
+.pb-card { border-left: 4px solid var(--lime); }
+.pb-title {
+  font-family: 'Archivo Narrow', sans-serif; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.04em; font-size: 26px;
+}
+.pb-grid {
+  display: grid; grid-template-columns: repeat(3, 1fr);
+  gap: 14px; margin-top: 14px; align-items: start;
+}
+.pb-round { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.pb-round-head {
+  font-size: 9px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.14em; color: var(--faint); padding-bottom: 2px;
+  border-bottom: 1px solid var(--line);
+}
+.pb-game {
+  border: 1px solid var(--line); border-radius: 8px;
+  background: var(--surface); overflow: hidden;
+}
+.pb-game.ghost { opacity: 0.55; border-style: dashed; }
+.pb-label {
+  display: block; font-size: 8px; font-weight: 700; letter-spacing: 0.14em;
+  text-transform: uppercase; color: var(--faint); padding: 6px 10px 0;
+}
+.pb-slot {
+  display: flex; align-items: center; gap: 8px;
+  padding: 9px 10px; font-size: 13px;
+  border-bottom: 1px solid var(--line);
+}
+.pb-slot:last-child { border-bottom: none; }
+.pb-slot.won { background: rgba(176,244,54,0.12); }
+.pb-slot.won .pb-team { color: var(--lime); font-weight: 700; }
+.pb-slot.lost { opacity: 0.5; }
+.pb-slot.mine { box-shadow: inset 3px 0 0 var(--orange); }
+.pb-slot.bye { background: rgba(123,237,248,0.08); border-radius: 8px; border: 1px solid var(--line); margin-top: 6px; }
+.pb-slot.pb-tbd .pb-team { color: var(--faint); font-style: italic; }
+.pb-seed {
+  font-family: 'Archivo Narrow', sans-serif; font-weight: 700; font-size: 11px;
+  color: var(--faint); min-width: 16px; text-align: center;
+}
+.pb-team { flex: 1; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.pb-score {
+  font-family: 'Archivo Narrow', sans-serif; font-size: 14px;
+  font-variant-numeric: tabular-nums; color: var(--muted);
+}
+.pb-slot.won .pb-score { color: var(--lime); font-weight: 700; }
+.pb-byes { margin-top: 4px; }
+.pb-note { font-size: 11px; color: var(--faint); font-style: italic; }
+.pb-champ {
+  margin-top: 8px; font-family: 'Archivo Narrow', sans-serif; font-weight: 700;
+  font-size: 15px; color: var(--lime); letter-spacing: 0.04em;
+}
+.pb-foot {
+  font-size: 11px; color: var(--faint); margin-top: 14px;
+  padding-top: 12px; border-top: 1px solid var(--line); line-height: 1.5;
+}
+@media (max-width: 760px) {
+  .pb-grid { grid-template-columns: 1fr; gap: 18px; }
+  .pb-title { font-size: 22px; }
 }
 
 /* ---------- week schedule card ---------- */
@@ -2602,6 +2664,9 @@ function LeagueHome({ league, teams, myTeamId, isLeagueAdmin, isMock, session, o
 
   return (
     <>
+      {league.status === 'active' && (
+        <PlayoffBracket league={league} teams={teams} myTeamId={myTeamId} />
+      )}
       {league.status === 'active' && (
         <DashboardHero league={league} teams={teams} myTeamId={myTeamId} onFix={() => setTab && setTab('team')} onStandings={() => setTab && setTab('standings')} />
       )}
@@ -6102,12 +6167,12 @@ function DashboardHero({ league, teams, myTeamId, onFix, onStandings }) {
           <span className="week-chip">WEEK {week}</span>
         </div>
         <h3 style={{ fontFamily: "'Archivo Narrow', sans-serif", fontSize: 24, margin: '6px 0 4px' }}>
-          {stillAlive ? 'You have a bye this round' : 'Your season is complete'}
+          {stillAlive ? 'You have a bye this round' : "That's a wrap on your season"}
         </h3>
         <p className="sub" style={{ marginBottom: 0 }}>
           {stillAlive
-            ? 'Top seeds sit out round one. You play the winner next week — check the bracket in Standings.'
-            : 'You did not make the top 6. Follow the bracket in Standings, and keep an eye on the feed.'}
+            ? 'Top seeds sit out round one. You come in fresh at the semis next week — the bracket is up top.'
+            : 'Thirteen weeks, a draft, and a lot of lineup decisions — thanks for playing in the first BOL Fantasy Football season. This league only works because ten people showed up every week, and yours was one of them. Stick around for the bracket and the trash talk. See you at next year\u2019s draft.'}
         </p>
       </div>
     )
@@ -7736,6 +7801,172 @@ function WeekSchedule({ league, myTeamId }) {
           </p>
         </div>
       )}
+    </div>
+  )
+}
+
+// ============================================================
+// PLAYOFF BRACKET — real bracket view (rounds, byes, advancement)
+// Renders nothing until playoff games exist.
+// ============================================================
+function PlayoffBracket({ league, teams, myTeamId }) {
+  const [games, setGames] = useState(null)
+  const [seedRows, setSeedRows] = useState([])
+
+  useEffect(() => {
+    let mounted = true
+    ;(async () => {
+      const { data: po } = await supabase.from('matchups').select('*')
+        .eq('league_id', league.id).eq('is_playoff', true)
+        .order('week', { ascending: true })
+      if (mounted) setGames(po || [])
+
+      // Seeds come from the finalized regular season, same rule as Standings:
+      // wins, then points-for.
+      const { data: reg } = await supabase.from('matchups').select('*')
+        .eq('league_id', league.id).eq('is_playoff', false).eq('completed', true)
+      const rec = {}
+      teams.forEach(t => { rec[t.id] = { team: t, w: 0, l: 0, t: 0, pf: 0 } })
+      ;(reg || []).forEach(m => {
+        const h = rec[m.home_team_id], a = rec[m.away_team_id]
+        if (!h || !a) return
+        h.pf += m.home_score; a.pf += m.away_score
+        if (m.home_score > m.away_score) { h.w++; a.l++ }
+        else if (m.away_score > m.home_score) { a.w++; h.l++ }
+        else { h.t++; a.t++ }
+      })
+      const sorted = Object.values(rec).sort((x, y) => (y.w - x.w) || (y.pf - x.pf))
+      if (mounted) setSeedRows(sorted)
+    })()
+    return () => { mounted = false }
+  }, [league.id, teams])
+
+  if (!games || games.length === 0) return null
+
+  const byId = Object.fromEntries(teams.map(t => [t.id, t]))
+  const seedOf = id => seedRows.findIndex(r => r.team.id === id) + 1
+  const r1 = games.filter(g => g.week === 14)
+  const semis = games.filter(g => g.week === 15)
+  const final = games.filter(g => g.week === 16)
+
+  // Seeds 1 and 2 sit out round one
+  const byeIds = seedRows.slice(0, 2).map(r => r.team.id)
+  const r1TeamIds = new Set(r1.flatMap(g => [g.home_team_id, g.away_team_id]))
+  const byes = byeIds.filter(id => !r1TeamIds.has(id))
+
+  const winnerOf = g => {
+    if (!g.completed) return null
+    if (g.home_score === g.away_score) {
+      return seedOf(g.home_team_id) <= seedOf(g.away_team_id) ? g.home_team_id : g.away_team_id
+    }
+    return g.home_score > g.away_score ? g.home_team_id : g.away_team_id
+  }
+
+  const Slot = ({ teamId, score, isWinner, done, placeholder }) => {
+    if (!teamId) {
+      return (
+        <div className="pb-slot pb-tbd">
+          <span className="pb-seed">—</span>
+          <span className="pb-team">{placeholder || 'TBD'}</span>
+        </div>
+      )
+    }
+    const t = byId[teamId]
+    return (
+      <div className={`pb-slot ${isWinner ? 'won' : ''} ${done && !isWinner ? 'lost' : ''} ${teamId === myTeamId ? 'mine' : ''}`}>
+        <span className="pb-seed">{seedOf(teamId) || '–'}</span>
+        <span className="pb-team">{t?.team_name || '?'}</span>
+        <span className="pb-score">{done ? (score ?? 0).toFixed(1) : '—'}</span>
+      </div>
+    )
+  }
+
+  const Game = ({ g, label }) => {
+    if (!g) return null
+    const w = winnerOf(g)
+    return (
+      <div className="pb-game">
+        {label && <span className="pb-label">{label}</span>}
+        <Slot teamId={g.home_team_id} score={g.home_score} isWinner={w === g.home_team_id} done={g.completed} />
+        <Slot teamId={g.away_team_id} score={g.away_score} isWinner={w === g.away_team_id} done={g.completed} />
+      </div>
+    )
+  }
+
+  // Placeholder semis so byes and the path forward are visible before week 15 exists
+  const ghostSemis = semis.length === 0 && byes.length === 2
+
+  return (
+    <div className="card pb-card">
+      <div className="hero-top">
+        <div>
+          <span className="adv-label" style={{ margin: 0 }}>{league.name}</span>
+          <h2 className="pb-title">Playoff bracket</h2>
+        </div>
+        <span className="week-chip">WEEK {league.current_week || 14}</span>
+      </div>
+
+      <div className="pb-grid">
+        <div className="pb-round">
+          <p className="pb-round-head">Round 1 · Week 14</p>
+          {r1.map(g => <Game key={g.id} g={g} />)}
+          {byes.length > 0 && (
+            <div className="pb-byes">
+              <span className="pb-label">Byes · straight to the semis</span>
+              {byes.map(id => (
+                <div key={id} className={`pb-slot bye ${id === myTeamId ? 'mine' : ''}`}>
+                  <span className="pb-seed">{seedOf(id)}</span>
+                  <span className="pb-team">{byId[id]?.team_name || '?'}</span>
+                  <span className="pb-score">BYE</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="pb-round">
+          <p className="pb-round-head">Semifinals · Week 15</p>
+          {semis.length > 0
+            ? semis.map(g => <Game key={g.id} g={g} />)
+            : ghostSemis && byes.map((id, i) => (
+                <div key={id} className="pb-game ghost">
+                  <div className={`pb-slot ${id === myTeamId ? 'mine' : ''}`}>
+                    <span className="pb-seed">{seedOf(id)}</span>
+                    <span className="pb-team">{byId[id]?.team_name || '?'}</span>
+                    <span className="pb-score">—</span>
+                  </div>
+                  <div className="pb-slot pb-tbd">
+                    <span className="pb-seed">—</span>
+                    <span className="pb-team">Winner of round 1</span>
+                  </div>
+                </div>
+              ))}
+          {semis.length === 0 && !ghostSemis && (
+            <p className="pb-note">Set once round 1 is final.</p>
+          )}
+        </div>
+
+        <div className="pb-round">
+          <p className="pb-round-head">Championship · Week 16</p>
+          {final.length > 0
+            ? final.map(g => <Game key={g.id} g={g} />)
+            : (
+              <div className="pb-game ghost">
+                <div className="pb-slot pb-tbd"><span className="pb-seed">—</span><span className="pb-team">Semifinal winner</span></div>
+                <div className="pb-slot pb-tbd"><span className="pb-seed">—</span><span className="pb-team">Semifinal winner</span></div>
+              </div>
+            )}
+          {final.length > 0 && final[0].completed && (
+            <p className="pb-champ">
+              🏆 {byId[winnerOf(final[0])]?.team_name} wins it all
+            </p>
+          )}
+        </div>
+      </div>
+
+      <p className="pb-foot">
+        Six teams in. Top two seeds had a bye. Three rounds — win three straight from round 1, or two from a bye.
+      </p>
     </div>
   )
 }
