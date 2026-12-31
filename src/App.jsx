@@ -6,7 +6,7 @@ import { supabase } from './supabase'
 // ============================================================
 const ADMIN_EMAIL = 'steven.sparacino@bol-agency.com'
 const LOGO_URL = 'https://stevensparacino-debug.github.io/bol-fantasy-football/icon/app-icon.svg'
-const BUILD = 'v9.55' // bump on every deploy — shown in footer so we always know what's live
+const BUILD = 'v9.56' // bump on every deploy — shown in footer so we always know what's live
 const MAX_TEAMS = 10
 const CURRENT_SEASON = 2026
 // ⚠️ REPLACE with your final GitHub Pages URL before committing
@@ -788,6 +788,104 @@ select.input { appearance: none; }
   display: inline-block; margin-left: 5px; min-width: 16px; padding: 1px 5px;
   background: var(--red); color: #fff; border-radius: 999px;
   font-size: 9px; font-weight: 700; vertical-align: middle;
+}
+
+/* ---------- champion banner ---------- */
+.champ-card {
+  position: relative; overflow: hidden;
+  border-radius: 14px; margin-bottom: 20px;
+  border: 1px solid var(--line-strong);
+  background:
+    radial-gradient(120% 90% at 50% -10%, rgba(248,94,50,0.26), transparent 62%),
+    radial-gradient(90% 70% at 85% 110%, rgba(176,244,54,0.16), transparent 60%),
+    var(--card);
+}
+.champ-inner { position: relative; z-index: 2; padding: 32px 22px 26px; text-align: center; }
+.champ-kicker {
+  font-size: 10px; font-weight: 700; letter-spacing: 0.2em;
+  text-transform: uppercase; color: var(--faint);
+}
+.champ-trophy {
+  font-size: 56px; line-height: 1; margin: 10px 0 4px;
+  filter: drop-shadow(0 6px 18px rgba(248,94,50,0.45));
+  animation: champ-bob 3.2s ease-in-out infinite;
+}
+@keyframes champ-bob {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50%      { transform: translateY(-9px) rotate(3deg); }
+}
+.champ-label {
+  display: block; font-size: 10px; font-weight: 700; letter-spacing: 0.22em;
+  text-transform: uppercase; color: var(--orange); margin-bottom: 2px;
+}
+.champ-name {
+  font-family: 'Archivo Narrow', sans-serif; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.01em;
+  font-size: clamp(32px, 8vw, 58px); line-height: 1.02; margin: 0;
+  overflow-wrap: anywhere;
+}
+.champ-mgr {
+  font-size: 12px; color: var(--muted); text-transform: uppercase;
+  letter-spacing: 0.1em; margin-top: 6px;
+}
+.champ-final { font-size: 14px; color: var(--text); margin-top: 14px; }
+.champ-final b { color: var(--lime); }
+.champ-stats {
+  display: flex; flex-wrap: wrap; gap: 0; margin-top: 20px;
+  border: 1px solid var(--line); border-radius: 10px; overflow: hidden;
+}
+.champ-stats > div {
+  flex: 1 1 25%; min-width: 88px; padding: 12px 8px;
+  background: var(--surface); border-right: 1px solid var(--line);
+  display: flex; flex-direction: column; gap: 3px;
+}
+.champ-stats > div:last-child { border-right: none; }
+.champ-stats b {
+  font-family: 'Archivo Narrow', sans-serif; font-size: 22px; line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.champ-stats span { font-size: 8px; font-weight: 700; letter-spacing: 0.12em; color: var(--faint); }
+.champ-run { margin-top: 18px; text-align: left; }
+.champ-run-head {
+  display: block; font-size: 9px; font-weight: 700; letter-spacing: 0.16em;
+  text-transform: uppercase; color: var(--faint); margin-bottom: 8px;
+}
+.champ-run-row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 9px 12px; margin-bottom: 5px; font-size: 13px;
+  border: 1px solid var(--line); border-radius: 7px; background: var(--surface);
+}
+.champ-run-round {
+  font-family: 'Archivo Narrow', sans-serif; font-weight: 700; font-size: 10px;
+  letter-spacing: 0.08em; text-transform: uppercase; color: var(--cyan); min-width: 86px;
+}
+.champ-run-opp { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.champ-run-score {
+  font-family: 'Archivo Narrow', sans-serif; font-weight: 700;
+  font-variant-numeric: tabular-nums; color: var(--lime);
+}
+
+/* confetti */
+.champ-confetti { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+.champ-confetti i {
+  position: absolute; top: -8%; display: block; border-radius: 1px; opacity: 0;
+  animation-name: champ-fall; animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+@keyframes champ-fall {
+  0%   { transform: translate3d(0, -40px, 0) rotate(0deg); opacity: 0; }
+  8%   { opacity: 0.95; }
+  85%  { opacity: 0.8; }
+  100% { transform: translate3d(var(--drift), 460px, 0) rotate(var(--spin)); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .champ-confetti { display: none; }
+  .champ-trophy { animation: none; }
+}
+@media (max-width: 700px) {
+  .champ-inner { padding: 26px 14px 22px; }
+  .champ-stats > div { flex: 1 1 50%; }
+  .champ-run-round { min-width: 72px; font-size: 9px; }
 }
 
 /* ---------- playoff bracket ---------- */
@@ -2664,6 +2762,10 @@ function LeagueHome({ league, teams, myTeamId, isLeagueAdmin, isMock, session, o
 
   return (
     <>
+      {league.status === 'active' && (
+        <ChampionBanner league={league} teams={teams} myTeamId={myTeamId}
+          isLeagueAdmin={isLeagueAdmin} session={session} />
+      )}
       {league.status === 'active' && (
         <PlayoffBracket league={league} teams={teams} myTeamId={myTeamId} />
       )}
@@ -7967,6 +8069,200 @@ function PlayoffBracket({ league, teams, myTeamId }) {
       <p className="pb-foot">
         Six teams in. Top two seeds had a bye. Three rounds — win three straight from round 1, or two from a bye.
       </p>
+    </div>
+  )
+}
+// ============================================================
+// CHAMPION BANNER — season send-off. Renders only once the
+// week 16 championship game is finalized.
+// ============================================================
+function ChampionBanner({ league, teams, myTeamId, isLeagueAdmin, session }) {
+  const [po, setPo] = useState(null)
+  const [reg, setReg] = useState([])
+  const [coachBusy, setCoachBusy] = useState(false)
+  const [coachMsg, setCoachMsg] = useState(null)
+
+  useEffect(() => {
+    let mounted = true
+    ;(async () => {
+      const { data: p } = await supabase.from('matchups').select('*')
+        .eq('league_id', league.id).eq('is_playoff', true)
+      if (mounted) setPo(p || [])
+      const { data: r } = await supabase.from('matchups').select('*')
+        .eq('league_id', league.id).eq('is_playoff', false).eq('completed', true)
+      if (mounted) setReg(r || [])
+    })()
+    return () => { mounted = false }
+  }, [league.id])
+
+  // Confetti pieces are generated once so they don't reshuffle on every render
+  const confetti = useMemo(() => {
+    const colors = ['var(--orange)', 'var(--cyan)', 'var(--lime)', 'var(--magenta)', 'var(--yellow)']
+    return Array.from({ length: 44 }, (_, i) => ({
+      id: i,
+      left: Math.random() * 100,
+      delay: Math.random() * 5,
+      dur: 4.5 + Math.random() * 4,
+      size: 6 + Math.random() * 7,
+      color: colors[i % colors.length],
+      drift: (Math.random() - 0.5) * 90,
+      spin: 360 + Math.random() * 720,
+    }))
+  }, [])
+
+  const title = useMemo(() => {
+    if (!po) return null
+    const finals = po.filter(g => g.week === 16 && g.completed)
+    return finals[0] || null
+  }, [po])
+
+  const records = useMemo(() => {
+    const rec = {}
+    teams.forEach(t => { rec[t.id] = { team: t, w: 0, l: 0, t: 0, pf: 0 } })
+    reg.forEach(m => {
+      const h = rec[m.home_team_id], a = rec[m.away_team_id]
+      if (!h || !a) return
+      h.pf += m.home_score; a.pf += m.away_score
+      if (m.home_score > m.away_score) { h.w++; a.l++ }
+      else if (m.away_score > m.home_score) { a.w++; h.l++ }
+      else { h.t++; a.t++ }
+    })
+    return rec
+  }, [teams, reg])
+
+  const seedOrder = useMemo(() =>
+    Object.values(records).sort((x, y) => (y.w - x.w) || (y.pf - x.pf)).map(r => r.team.id),
+  [records])
+
+  if (!title) return null
+
+  const byId = Object.fromEntries(teams.map(t => [t.id, t]))
+  const homeWon = title.home_score >= title.away_score
+  const champId = homeWon ? title.home_team_id : title.away_team_id
+  const runnerId = homeWon ? title.away_team_id : title.home_team_id
+  const champScore = homeWon ? title.home_score : title.away_score
+  const runnerScore = homeWon ? title.away_score : title.home_score
+  const champ = byId[champId]
+  const rec = records[champId] || { w: 0, l: 0, t: 0, pf: 0 }
+  const seed = seedOrder.indexOf(champId) + 1
+  const isMe = champId === myTeamId
+
+  // Every playoff game the champion played, in order
+  const run = (po || [])
+    .filter(g => g.completed && (g.home_team_id === champId || g.away_team_id === champId))
+    .sort((a, b) => a.week - b.week)
+    .map(g => {
+      const home = g.home_team_id === champId
+      return {
+        week: g.week,
+        round: g.week === 14 ? 'Round 1' : g.week === 15 ? 'Semifinal' : 'Championship',
+        oppId: home ? g.away_team_id : g.home_team_id,
+        mine: home ? g.home_score : g.away_score,
+        theirs: home ? g.away_score : g.home_score,
+      }
+    })
+
+  const crownIt = async () => {
+    setCoachBusy(true); setCoachMsg(null)
+    try {
+      const nameOf = id => byId[id]?.team_name || '?'
+      const runStr = run.map(r =>
+        `${r.round}: beat ${nameOf(r.oppId)} ${r.mine.toFixed(1)}-${r.theirs.toFixed(1)}`).join('\n')
+      const final = Object.values(records)
+        .sort((x, y) => (y.w - x.w) || (y.pf - x.pf))
+        .map((r, i) => `${i + 1}. ${r.team.team_name} (${r.w}-${r.l}, ${r.pf.toFixed(1)} PF)`).join('\n')
+      const context =
+        `SEASON FINALE — the ${league.season || CURRENT_SEASON} season of our ${MAX_TEAMS}-team ` +
+        `half-PPR office league is over.\n\n` +
+        `CHAMPION: ${nameOf(champId)} (${rec.w}-${rec.l}, ${seed} seed)\n` +
+        `RUNNER-UP: ${nameOf(runnerId)}\n` +
+        `Title game: ${nameOf(champId)} ${champScore.toFixed(1)} — ${runnerScore.toFixed(1)} ${nameOf(runnerId)}\n\n` +
+        `CHAMPION'S PLAYOFF RUN:\n${runStr}\n\n` +
+        `FINAL REGULAR SEASON STANDINGS:\n${final}\n\n` +
+        `Write a 6-9 sentence season send-off. Crown the champion properly, give the runner-up ` +
+        `their due, and call out one or two other teams by name from the standings above. ` +
+        `Use only the real names and scores given here — invent nothing.`
+      const { data, error } = await supabase.functions.invoke('draft-guru', {
+        body: { context, question: 'Crown the champion, Coach. Close out the season.' },
+      })
+      if (error) throw error
+      await supabase.from('feed_posts').insert({
+        league_id: league.id, user_id: session.user.id,
+        user_name: 'Coach Sunday', team_name: 'SEASON FINALE',
+        body: (data?.text || '').slice(0, 4000),
+      })
+      sendPush({
+        league_id: league.id,
+        title: `🏆 ${nameOf(champId)} wins it all`,
+        body: 'Coach just closed out the season in the feed.',
+        tag: 'finale',
+      })
+      setCoachMsg({ t: 'ok', v: 'Coach posted the season finale to the feed.' })
+    } catch (e) {
+      setCoachMsg({ t: 'err', v: `Coach is off the air: ${e.message}` })
+    }
+    setCoachBusy(false)
+  }
+
+  return (
+    <div className="champ-card">
+      <div className="champ-confetti" aria-hidden="true">
+        {confetti.map(c => (
+          <i key={c.id} style={{
+            left: `${c.left}%`,
+            width: c.size, height: c.size * 1.6,
+            background: c.color,
+            animationDelay: `${c.delay}s`,
+            animationDuration: `${c.dur}s`,
+            '--drift': `${c.drift}px`,
+            '--spin': `${c.spin}deg`,
+          }} />
+        ))}
+      </div>
+
+      <div className="champ-inner">
+        <span className="champ-kicker">{league.season || CURRENT_SEASON} · {league.name}</span>
+        <div className="champ-trophy">🏆</div>
+        <span className="champ-label">League champion</span>
+        <h1 className="champ-name">{champ?.team_name || 'Champion'}</h1>
+        <p className="champ-mgr">
+          {champ?.user_name}{isMe ? ' · that\u2019s you' : ''}
+        </p>
+
+        <p className="champ-final">
+          Beat <b>{byId[runnerId]?.team_name}</b> in the final,{' '}
+          <b>{champScore.toFixed(1)}</b>–{runnerScore.toFixed(1)}
+        </p>
+
+        <div className="champ-stats">
+          <div><b>{rec.w}-{rec.l}{rec.t ? `-${rec.t}` : ''}</b><span>REGULAR SEASON</span></div>
+          <div><b>{seed > 0 ? `#${seed}` : '—'}</b><span>SEED</span></div>
+          <div><b>{rec.pf.toFixed(0)}</b><span>POINTS FOR</span></div>
+          <div><b>{run.length}-0</b><span>PLAYOFFS</span></div>
+        </div>
+
+        {run.length > 0 && (
+          <div className="champ-run">
+            <span className="champ-run-head">Road to the title</span>
+            {run.map(r => (
+              <div key={r.week} className="champ-run-row">
+                <span className="champ-run-round">{r.round}</span>
+                <span className="champ-run-opp">def. {byId[r.oppId]?.team_name || '?'}</span>
+                <span className="champ-run-score">{r.mine.toFixed(1)}–{r.theirs.toFixed(1)}</span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {isLeagueAdmin && (
+          <div className="admin-actions" style={{ justifyContent: 'center', marginTop: 18 }}>
+            <button className="btn btn-sm btn-turf" disabled={coachBusy} onClick={crownIt}>
+              {coachBusy ? 'Coach is writing…' : '🏈 Coach: close out the season'}
+            </button>
+          </div>
+        )}
+        {coachMsg && <p className={`msg ${coachMsg.t}`} style={{ textAlign: 'center' }}>{coachMsg.v}</p>}
+      </div>
     </div>
   )
 }
